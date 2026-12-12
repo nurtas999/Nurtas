@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калькулятор смены службы доставки</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f6f6f4; color: #1a1a1a; margin: 0; padding: 32px 16px; }
+  main { max-width: 640px; margin: 0 auto; background: #fff; border: 1px solid #e4e4e0; border-radius: 12px; padding: 24px 28px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  p.sub { color: #666; font-size: 14px; margin: 0 0 20px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 18px; }
+  legend { font-size: 13px; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px; }
+  label { display: grid; grid-template-columns: 1fr 180px; align-items: center; gap: 12px; padding: 6px 0; font-size: 15px; }
+  input { font: inherit; padding: 7px 10px; border: 1px solid #c9c9c4; border-radius: 8px; text-align: right; width: 100%; box-sizing: border-box; }
+  input:focus { outline: 2px solid #257de0; outline-offset: 0; border-color: #257de0; }
+  input.bad { border-color: #d33; }
+  .results { border-top: 1px solid #e4e4e0; margin-top: 8px; padding-top: 18px; }
+  .row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 15px; }
+  .row b { font-variant-numeric: tabular-nums; }
+  .verdict { margin-top: 14px; padding: 12px 14px; border-radius: 8px; font-size: 15px; background: #f1f1ee; }
+  .verdict.good { background: #e7f5ea; color: #1d5b2a; }
+  .verdict.bad { background: #fbeaea; color: #8a2020; }
+  .err { color: #c22; font-size: 13px; margin-top: 8px; min-height: 1em; }
+  .formula { color: #777; font-size: 12px; margin-top: 16px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Калькулятор смены службы доставки</h1>
+  <p class="sub">Выгода в месяц и срок окупаемости подключения новой службы.</p>
+
+  <fieldset>
+    <legend>Выручка</legend>
+    <label>Выручка до проблемы, ₸ в месяц <input id="before" type="number" min="0" step="1"></label>
+    <label>Выручка сейчас, ₸ в месяц <input id="now" type="number" min="0" step="1"></label>
+    <label>Доля потерянной выручки, которую вернёт новая служба, % <input id="share" type="number" min="0" max="100" step="0.1"></label>
+    <label>Маржа, % <input id="margin" type="number" min="0" max="100" step="0.1"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Доставка</legend>
+    <label>Доставка у текущей службы, ₸ в месяц <input id="curDel" type="number" min="0" step="1"></label>
+    <label>Доставка у новой службы, ₸ в месяц <input id="newDel" type="number" min="0" step="1"></label>
+    <label>Разовое подключение новой службы, ₸ <input id="fee" type="number" min="0" step="1"></label>
+  </fieldset>
+
+  <div class="err" id="err"></div>
+
+  <section class="results">
+    <div class="row"><span>Потерянная выручка в месяц</span><b id="lost">—</b></div>
+    <div class="row"><span>Вернётся маржи в месяц</span><b id="gain">—</b></div>
+    <div class="row"><span>Доплата за доставку в месяц</span><b id="extra">—</b></div>
+    <div class="row"><span><strong>Выгода в месяц</strong></span><b id="benefit">—</b></div>
+    <div class="row"><span><strong>Подключение окупится через</strong></span><b id="payback">—</b></div>
+    <div class="verdict" id="verdict">Заполните все поля, чтобы увидеть вывод.</div>
+  </section>
+
+  <p class="formula">Выгода в месяц = (выручка до − выручка сейчас) × доля возврата × маржа − (доставка новой службы − доставка текущей).<br>
+  Окупаемость = разовое подключение ÷ выгода в месяц.</p>
+</main>
+
+<script>
+  const ids = ['before', 'now', 'share', 'margin', 'curDel', 'newDel', 'fee'];
+  const el = id => document.getElementById(id);
+  const money = v => (v < 0 ? '−' : '') + Math.round(Math.abs(v)).toLocaleString('ru-RU') + ' ₸';
+
+  function readAll() {
+    const vals = {}, missing = [];
+    for (const id of ids) {
+      const inp = el(id), raw = inp.value.trim();
+      const v = Number(raw);
+      const bad = raw === '' || !isFinite(v) || v < 0 || ((id === 'share' || id === 'margin') && v > 100);
+      inp.classList.toggle('bad', raw !== '' && bad);
+      if (bad) missing.push(id); else vals[id] = v;
+    }
+    return { vals, missing };
+  }
+
+  function clearResults(msg) {
+    for (const id of ['lost', 'gain', 'extra', 'benefit', 'payback']) el(id).textContent = '—';
+    const v = el('verdict'); v.className = 'verdict'; v.textContent = msg;
+  }
+
+  function calc() {
+    const { vals, missing } = readAll();
+    const hasBad = ids.some(id => el(id).classList.contains('bad'));
+    el('err').textContent = hasBad ? 'Проверьте поля, выделенные красным: числа не меньше 0, проценты от 0 до 100.' : '';
+    if (missing.length) { clearResults('Заполните все поля, чтобы увидеть вывод.'); return; }
+
+    const lost = vals.before - vals.now;
+    const gain = lost * vals.share / 100 * vals.margin / 100;
+    const extra = vals.newDel - vals.curDel;
+    const benefit = gain - extra;
+
+    el('lost').textContent = money(lost);
+    el('gain').textContent = money(gain);
+    el('extra').textContent = money(extra);
+    el('benefit').textContent = money(benefit);
+
+    const v = el('verdict');
+    if (benefit > 0) {
+      let pb;
+      if (vals.fee === 0) pb = 'сразу (подключение бесплатное)';
+      else { const m = vals.fee / benefit; pb = (Math.round(m * 10) / 10).toLocaleString('ru-RU') + ' мес.'; }
+      el('payback').textContent = pb;
+      v.className = 'verdict good';
+      v.textContent = 'Переход выгоден: новая служба приносит ' + money(benefit) + ' в месяц' +
+        (vals.fee === 0 ? ', подключение бесплатное.' : ', подключение окупится через ' + pb);
+    } else {
+      el('payback').textContent = 'не окупится';
+      v.className = 'verdict bad';
+      v.textContent = benefit === 0
+        ? 'Переход ничего не даёт: возвращённая маржа ровно покрывает доплату за доставку.'
+        : 'Переход невыгоден: доплата за доставку больше возвращённой маржи на ' + money(-benefit) + ' в месяц.';
+    }
+  }
+
+  ids.forEach(id => el(id).addEventListener('input', calc));
+  calc();
+</script>
+</body>
+</html>
